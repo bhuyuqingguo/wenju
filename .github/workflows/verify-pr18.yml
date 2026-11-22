@@ -1,7 +1,15 @@
 name: verify-pr18
 
+# workflow_dispatch is only listed once this file is on the default branch.
+# Until then a push of these files runs the jobs once; other commits do not.
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify-pr18.yml
+      - launcher/prove_otf_embed.py
+      - launcher/prove_kylin_hash.py
+      - launcher/prove_windows_package.py
 
 jobs:
   old-python-and-kylin:
