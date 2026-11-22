@@ -1,0 +1,79 @@
+name: verify-pr18
+
+# workflow_dispatch is only listed once this file is on the default branch.
+# Until then a push of these files runs the jobs once; other commits do not.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify-pr18.yml
+      - launcher/prove_otf_embed.py
+      - launcher/prove_kylin_hash.py
+      - launcher/prove_windows_package.py
+
+jobs:
+  old-python-and-kylin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: zip tests on Python 3.8
+        run: python test_offline_update.py -v | tee old-python-3.8.log
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: zip tests on Python 3.10
+        run: python test_offline_update.py -v | tee old-python-3.10.log
+      - name: download published Kylin runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v3.4.8 -R "$GITHUB_REPOSITORY" -p WenJu_3.4.8_KylinV10_x86_64_Portable.tar.gz -D kylin-cache
+      - name: build the Kylin tar.gz twice
+        run: python launcher/prove_kylin_hash.py kylin-cache/WenJu_3.4.8_KylinV10_x86_64_Portable.tar.gz x86_64 dist | tee kylin-sha256.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: old-python-and-kylin
+          path: |
+            old-python-3.8.log
+            old-python-3.10.log
+            kylin-sha256.log
+          if-no-files-found: error
+
+  windows-portable:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: download the portable package and font pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release download v3.4.8 -R "$env:GITHUB_REPOSITORY" -p WenJu_3.4.8_Windows_x64_Portable.zip -p WenJu_3.4.8_Open_Font_Pack.zip -D dl
+      - name: start the portable package and embed Noto CJK
+        env:
+          WENJU_SRC: ${{ github.workspace }}
+          WENJU_PORTABLE_ZIP: ${{ github.workspace }}\dl\WenJu_3.4.8_Windows_x64_Portable.zip
+          WENJU_FONT_ZIP: ${{ github.workspace }}\dl\WenJu_3.4.8_Open_Font_Pack.zip
+          WENJU_PROOF: ${{ github.workspace }}\proof
+          PYTHONIOENCODING: utf-8
+        shell: pwsh
+        run: |
+          cmd /c "python -u launcher\prove_windows_package.py > windows-proof.log 2>&1"
+          $code = $LASTEXITCODE
+          Get-Content -Encoding utf8 windows-proof.log
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-portable
+          path: |
+            proof/*.png
+            proof/*.jpg
+            proof/*.txt
+            windows-proof.log
+          if-no-files-found: error
